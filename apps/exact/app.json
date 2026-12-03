@@ -3,6 +3,7 @@
     "web": {},
     "ios": {
       "minimumOS": "17.0",
+      "urlSchemes": ["rakazo-exact"],
       "deviceFamily": ["iphone", "ipad"],
       "launchImage": {
         "src": "assets/splash.png",
@@ -11,6 +12,7 @@
     },
     "macos": {
       "minimumOS": "14.0",
+      "urlSchemes": ["rakazo-exact"],
       "window": {
         "width": 1180,
         "height": 780,

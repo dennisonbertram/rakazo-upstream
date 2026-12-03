@@ -11,6 +11,38 @@ import { chatGroups } from "./organize.ts";
 type Inbox = Result<"inbox">;
 type Chat = Inbox["chats"][number];
 type Space = SpaceNavigation["spaces"][number];
+type Alert = Result<"inboxSignals">["alert"];
+
+const NO_ALERT: Alert = {
+  at: 0,
+  kind: "",
+  title: "",
+  body: "",
+  spaceId: "",
+  botId: "",
+  groupId: "",
+  threadId: "",
+};
+
+const ALERT_KINDS = new Set(["completion", "failure", "help", "takeover"]);
+
+/** A stream frame's alert, or null when it carries none the app can show. */
+function alertOf(value: unknown): Alert | null {
+  if (!value || typeof value !== "object") return null;
+  const alert = value as Record<string, unknown>;
+  const text = (key: string) => (typeof alert[key] === "string" ? (alert[key] as string) : "");
+  const read: Alert = {
+    at: Date.now(),
+    kind: text("kind"),
+    title: text("title"),
+    body: text("body"),
+    spaceId: text("spaceId"),
+    botId: text("botId"),
+    groupId: text("groupId"),
+    threadId: text("threadId"),
+  };
+  return ALERT_KINDS.has(read.kind) && read.title && read.botId && read.threadId ? read : null;
+}
 
 /**
  * What the app's one signal stream last said, for the resource that holds it open. `seq` counts
@@ -19,6 +51,8 @@ type Space = SpaceNavigation["spaces"][number];
  */
 const QUIET = {
   seq: 0,
+  alerts: 0,
+  alert: NO_ALERT,
   computerUpdates: 0,
   integrations: 0,
   routines: 0,
@@ -28,7 +62,7 @@ const QUIET = {
 };
 let signals = QUIET;
 
-type SpaceChange = Exclude<keyof typeof QUIET, "seq">;
+type SpaceChange = Exclude<keyof typeof QUIET, "seq" | "alerts" | "alert">;
 
 function isSpaceChange(kind: unknown): kind is SpaceChange {
   return (
@@ -219,6 +253,9 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
             routines: signals.routines + Number(opening),
           };
           opening = false;
+        } else if (event.type === "alert") {
+          const alert = alertOf(event.alert);
+          if (alert) signals = { ...signals, alerts: signals.alerts + 1, alert };
         } else if (isSpaceChange(event.type))
           signals = { ...signals, [event.type]: signals[event.type] + 1 };
       },

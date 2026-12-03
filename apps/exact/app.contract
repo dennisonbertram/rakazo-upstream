@@ -1,7 +1,7 @@
 // The root file: the routes, who is signed in, and the signed-in app's navigation.
 use Page, Viewport, Session, Reply, Time, Chat, BotAvatar from "./src/shapes.contract"
 use SignInOptions, SignInReply, SessionCheck from "./src/auth/shapes.contract"
-use Inbox, Signals, ArchivedChats from "./src/inbox/shapes.contract"
+use Inbox, Signals, ArchivedChats, Alert from "./src/inbox/shapes.contract"
 use Created from "./src/bots/shapes.contract"
 use TemplateCreated from "./src/templates/shapes.contract"
 use SignIn from "./src/auth/sign-in.contract"
@@ -25,6 +25,7 @@ use PageShareScreen from "./src/pages/page-share.contract"
 use PageReviewScreen, SharedPagesScreen from "./src/pages/page-review.contract"
 use ArtifactsScreen from "./src/files/artifacts.contract"
 use ArtifactScreen from "./src/files/artifact.contract"
+use showNotification, setAppBadge, clearAppBadge from "@exact/notifications"
 
 routes nav
   inbox "/"
@@ -55,8 +56,16 @@ routes nav
     artifacts "/artifacts"
     botArtifacts "/bot/:id/artifacts"
     artifact "/artifact/:id"
+    linkHome "/app"
+    linkBot "/app/:id"
+    linkGroup "/app/g/:id"
 
 fn chatOf(chats: Chat[], id: string): Chat = match first(chats.filter(c => c.id == id)) { case some(c) => c, case none => Chat(id=id, kind="bot", name="", preview="", unread=false, working=false, avatar=BotAvatar(path="", color="", eye="page", tilt=0), bubble="", initial="", at=0, faces=[], more="", pinned=false, sectionId="", wake=0, woke=false) }
+
+// The web's address of an alert's chat. A notification opens it as any link does.
+fn alertLink(a: Alert): string = (a.groupId != "" ? `/app/g/${a.groupId}` : `/app/${a.botId}`) + `?space=${a.spaceId}`
+// The settings pane a web `?settings=` section opens, or the chats for none.
+fn settingsLink(section: string, space: string): string = section == "" ? "/" : section == "space" and space != "" ? `/settings/space/${space}` : section == "confirmations" ? "/settings/approvals" : ["general", "organization", "spaces", "models", "memory", "vault", "labs"].includes(section) ? `/settings/${section}` : "/settings"
 
 // The root holds the routes: who is signed in decides between the sign-in screen and the app,
 // and the app is the chat list and what it pushes. A wide window shows the list beside the chat.
@@ -170,6 +179,54 @@ component App
       close()
     else if top(nav).name != "inbox"
       nav = go(nav, "/")
+  // An alert shows as the system's notification unless its chat is open in front. Only the main
+  // window shows it, and one older than a minute is a kept answer from an earlier launch.
+  task notifyAlert when page.name == "main" and session.signedIn and signals.alerts > 0 key=signals.alerts
+    change(showAlert)
+  action showAlert
+    let a = signals.alert
+    let chatId = a.groupId != "" ? a.groupId : a.botId
+    let open = nativeBar ? top(nav).name == "chat" and top(nav).params.id == chatId : picked == chatId
+    if not (open and page.hasFocus) and time.epochAtZero + performanceNow() - a.at < 60000
+      showNotification(title=a.title, body=a.body, tag=`${a.threadId}:${a.kind}`,
+        silent=(not session.sounds or a.kind == "completion"), navigate=alertLink(a))
+  // The app's icon counts the unread chats not snoozed, as the desktop app's Dock does.
+  derive unreadChats = session.signedIn ? inbox.chats.filter(c => c.unread and (c.wake == 0 or c.woke)).length : 0
+  task badge when page.name == "main" key=unreadChats
+    change(showBadge)
+  action showBadge
+    if unreadChats > 0
+      setAppBadge(contents=unreadChats)
+    else
+      clearAppBadge()
+  // A link in the web's shape (`/app/<bot>`, `/app/g/<group>`, `/app?settings=<section>`, each
+  // with an optional `space`) opens what it names here, in its Space. Signed out, it opens the
+  // sign-in.
+  derive linkOpen = top(nav).name == "linkHome" or top(nav).name == "linkBot" or top(nav).name == "linkGroup"
+  task openLink when linkOpen and not pending(session) key=top(nav).id
+    after(1, followLink)
+  action followLink
+    let at = top(nav)
+    let space = searchParam(at, "space")
+    let target = space == "" ? inbox.spaceId : space
+    if not session.signedIn
+      nav = go(nav, "/")
+    else
+      if target != inbox.spaceId
+        picked = ""
+        routineBot = ""
+        send spaceChosen = chooseSpace(target)
+      if at.name == "linkHome"
+        nav = go(nav, settingsLink(searchParam(at, "settings"), space))
+      else if nativeBar
+        nav = replace(nav, path("chat", at.name == "linkGroup" ? "group" : "bot", at.params.id))
+      else
+        nav = go(nav, "/")
+        picked = at.params.id
+        jumpMessage = ""
+        heldUnread = ""
+        routineBot = ""
+        send kept = keepChat(target, at.params.id)
   action chooseScheme(s: string)
     scheme = s
     setScheme(s)

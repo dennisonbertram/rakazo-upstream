@@ -24,14 +24,14 @@ import { forgetDrafts } from "../thread/drafts.ts";
 import { forgetThreads } from "../thread/thread-store.ts";
 
 type Session = Result<"session">;
-type Profile = Pick<Session, "name" | "email" | "modelPicker">;
+type Profile = Pick<Session, "name" | "email" | "modelPicker" | "sounds">;
 type Me = {
   name: string;
   email: string;
-  chatPreferences?: { composerModelPicker: boolean | null };
+  chatPreferences?: { composerModelPicker: boolean | null; notificationSounds?: boolean };
 };
 
-const NO_PROFILE: Profile = { name: "", email: "", modelPicker: false };
+const NO_PROFILE: Profile = { name: "", email: "", modelPicker: false, sounds: false };
 
 function signedOut(store: Store): Session {
   return { signedIn: false, server: serverBase(store), ...NO_PROFILE };
@@ -44,6 +44,7 @@ function keptProfile(store: Store): Profile {
       name: String(kept.name ?? ""),
       email: String(kept.email ?? ""),
       modelPicker: kept.modelPicker === true,
+      sounds: kept.sounds === true,
     };
   } catch {
     return NO_PROFILE;
@@ -56,6 +57,7 @@ export function profileOf(me: Me): Profile {
     name: me.name,
     email: me.email,
     modelPicker: me.chatPreferences?.composerModelPicker === true,
+    sounds: me.chatPreferences?.notificationSounds === true,
   };
 }
 
@@ -179,7 +181,8 @@ export const sessionSources: Pick<
         changed:
           now.name !== kept.name ||
           now.email !== kept.email ||
-          now.modelPicker !== kept.modelPicker,
+          now.modelPicker !== kept.modelPicker ||
+          now.sounds !== kept.sounds,
       };
     } catch (error) {
       rethrowBake(error);

@@ -45,7 +45,10 @@ turned into a revision the bot drafts, previewed and published. Account settings
 shared with you. Artifacts, from Account settings or a bot's settings, lists the Space's files,
 searched and filtered by bot, by who made them and by date; a file shows as a picture, a video, a
 PDF, Markdown, text or HTML in a sandboxed frame, switches between its versions, and is copied,
-saved (shared on a phone) or deleted.
+saved (shared on a phone) or deleted. A run's alert shows as the system's notification unless its chat is open in front, and
+opens that chat when tapped. The app's icon counts unread chats that are not snoozed. A
+`rakazo-exact://` link in the web's shape (`/app/<bot>`, `/app/g/<group>`, `/app?settings=<section>`,
+each with an optional `space`) opens that chat or settings pane.
 
 ## Layout
 
@@ -181,6 +184,6 @@ The Exact alpha builds with its own toolchain and is outside Rakazo's production
 
 ## Not here yet
 
-Voice and calls, meetings, push notifications, signing in or adding a passkey, single sign-on, billing,
+Voice and calls, meetings, push notifications while the app is closed, signing in or adding a passkey, single sign-on, billing,
 translations, Android and Windows. In a transcript: charts, MCP app views, computer cards and the import checklist are not drawn, and a page card shows no preview. A page's own reply, ask, copy and link buttons do nothing here. A file to send is at most
 2.9 MB, since it travels inside one request and a native request holds 4 MiB.
