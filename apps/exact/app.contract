@@ -240,8 +240,11 @@ component App
         picked = ""
         routineBot = ""
         send spaceChosen = chooseSpace(target)
+  // A chat no longer listed (deleted, archived, or not this account's) leaves the chat list showing.
   action openLinked(kind: string, id: string)
-    if nativeBar
+    if chatOf(inbox.chats, id).name == ""
+      nav = go(nav, "/")
+    else if nativeBar
       nav = top(nav).name == "inbox" ? push(nav, path("chat", kind, id)) : replace(nav, path("chat", kind, id))
     else
       nav = go(nav, "/")

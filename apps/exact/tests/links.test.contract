@@ -107,3 +107,15 @@ test "the badge counts unread chats in every Space and leaves out snoozed ones"
   clock data
   clock settle
   expect state unreadChats == 2
+
+test "a link to a chat that is no longer listed leaves the chat list showing" on web, macos
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  type "home" "/app/gone"
+  clock data
+  clock settle
+  expect state picked == ""
+  expect tree has "no-chat"
