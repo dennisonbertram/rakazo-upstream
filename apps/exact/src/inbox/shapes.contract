@@ -20,7 +20,8 @@ shape ChatGroup
 
 // `chats` is every chat, snoozed ones too, for search and the chat a window shows. `nextWake` is
 // when the next snoozed chat returns, 0 when none is snoozed. `lastChat` is the chat last open in
-// this Space, "" when none is kept or it is gone.
+// this Space, "" when none is kept or it is gone. `otherUnread` counts the unread chats of the
+// account's other Spaces that are not snoozed.
 // Every bot in the Space by name, helpers included, for pickers that reach past the chat list.
 shape SpaceBot
   id: string
@@ -36,6 +37,7 @@ shape Inbox
   groups: ChatGroup[]
   nextWake: number
   lastChat: string
+  otherUnread: number
 
 // A run's alert from the server, already filtered by the chat's mute settings. `kind` is
 // "completion", "failure", "help" or "takeover"; `groupId` is "" for a bot's own chat. `at` is

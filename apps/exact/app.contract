@@ -186,12 +186,12 @@ component App
   action showAlert
     let a = signals.alert
     let chatId = a.groupId != "" ? a.groupId : a.botId
-    let open = nativeBar ? top(nav).name == "chat" and top(nav).params.id == chatId : picked == chatId
+    let open = nativeBar ? top(nav).name == "chat" and top(nav).params.id == chatId : top(nav).name == "inbox" and picked == chatId
     if not (open and page.hasFocus) and time.epochAtZero + performanceNow() - a.at < 60000
       showNotification(title=a.title, body=a.body, tag=`${a.threadId}:${a.kind}`,
         silent=(not session.sounds or a.kind == "completion"), navigate=alertLink(a))
-  // The app's icon counts the unread chats not snoozed, as the desktop app's Dock does.
-  derive unreadChats = session.signedIn ? inbox.chats.filter(c => c.unread and (c.wake == 0 or c.woke)).length : 0
+  // The app's icon counts the unread chats not snoozed in every Space, as the desktop app's Dock does.
+  derive unreadChats = session.signedIn ? inbox.chats.filter(c => c.unread and (c.wake == 0 or c.woke)).length + inbox.otherUnread : 0
   task badge when page.name == "main" key=unreadChats
     change(showBadge)
   action showBadge
@@ -202,6 +202,9 @@ component App
   // A link in the web's shape (`/app/<bot>`, `/app/g/<group>`, `/app?settings=<section>`, each
   // with an optional `space`) opens what it names here, in its Space. Signed out, it opens the
   // sign-in.
+  // A chat a link names in another Space, opened once the app has moved there.
+  state linkedKind = ""
+  state linkedChat = ""
   derive linkOpen = top(nav).name == "linkHome" or top(nav).name == "linkBot" or top(nav).name == "linkGroup"
   task openLink when linkOpen and not pending(session) key=top(nav).id
     after(1, followLink)
@@ -212,21 +215,25 @@ component App
     if not session.signedIn
       nav = go(nav, "/")
     else
+      let kind = at.name == "linkGroup" ? "group" : "bot"
+      if at.name == "linkHome"
+        nav = go(nav, settingsLink(searchParam(at, "settings"), space))
+      else if target != inbox.spaceId
+        nav = go(nav, "/")
+        linkedKind = kind
+        linkedChat = at.params.id
+      else
+        openLinked(kind, at.params.id)
       if target != inbox.spaceId
         picked = ""
         routineBot = ""
         send spaceChosen = chooseSpace(target)
-      if at.name == "linkHome"
-        nav = go(nav, settingsLink(searchParam(at, "settings"), space))
-      else if nativeBar
-        nav = replace(nav, path("chat", at.name == "linkGroup" ? "group" : "bot", at.params.id))
-      else
-        nav = go(nav, "/")
-        picked = at.params.id
-        jumpMessage = ""
-        heldUnread = ""
-        routineBot = ""
-        send kept = keepChat(target, at.params.id)
+  action openLinked(kind: string, id: string)
+    if nativeBar
+      nav = top(nav).name == "inbox" ? push(nav, path("chat", kind, id)) : replace(nav, path("chat", kind, id))
+    else
+      nav = go(nav, "/")
+      pick(id)
   action chooseScheme(s: string)
     scheme = s
     setScheme(s)
@@ -529,6 +536,9 @@ component App
   action afterChooseSpace
     routineBot = ""
     again()
+    if linkedChat != ""
+      openLinked(linkedKind, linkedChat)
+      linkedChat = ""
 
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow interactive-widget="resizes-content"

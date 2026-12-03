@@ -1,6 +1,6 @@
 import type { SpaceNavigation } from "@rakazo/contracts";
 import { chatUserBubbleColors, groupAvatarLayout } from "@rakazo/core/avatar-art";
-import { chatWoke } from "@rakazo/core/chat-snooze";
+import { chatSnoozed, chatWoke } from "@rakazo/core/chat-snooze";
 import { isRunWorking, previewSnippet } from "@rakazo/core/thread-cards";
 import type { Result, Sources, Store } from "../../app.contract.d.ts";
 import { isUnauthorized, KEPT, reply, rpc, rpcStream } from "../api/client.ts";
@@ -169,6 +169,14 @@ function chats(space: Space, now: number): Chat[] {
   return [...bots, ...groups];
 }
 
+/** Unread chats outside the current Space that are not snoozed, for the app's badge. */
+function unreadElsewhere(navigation: SpaceNavigation, now: number): number {
+  return navigation.spaces
+    .filter((space) => space.id !== navigation.current.id)
+    .flatMap((space) => [...space.bots.filter((bot) => !bot.parentBotId), ...space.groups])
+    .filter((chat) => chat.unread && !chatSnoozed(chat, now)).length;
+}
+
 /** The chat last open in each Space, kept for the next launch. */
 function keptChats(store: Store): Record<string, string> {
   try {
@@ -213,6 +221,7 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
         groups: [],
         nextWake: 0,
         lastChat: "",
+        otherUnread: 0,
       };
     const navigation = await readNavigation(store);
     const current = navigation.spaces.find((space) => space.id === navigation.current.id);
@@ -233,6 +242,7 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
       sections,
       ...chatGroups(listed, sections),
       lastChat: listed.some((chat) => chat.id === kept) ? kept : "",
+      otherUnread: unreadElsewhere(navigation, Date.now()),
     };
   },
 
