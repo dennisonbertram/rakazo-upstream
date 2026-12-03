@@ -214,6 +214,7 @@ component App
   // A chat a link names in another Space, opened once the app has moved there.
   state linkedKind = ""
   state linkedChat = ""
+  state linkedSpace = ""
   derive linkOpen = top(nav).name == "linkHome" or top(nav).name == "linkBot" or top(nav).name == "linkGroup"
   task openLink when linkOpen and not pending(session) key=top(nav).id
     after(1, followLink)
@@ -221,16 +222,18 @@ component App
     let at = top(nav)
     let space = searchParam(at, "space")
     let target = space == "" ? inbox.spaceId : space
+    linkedChat = ""
     if not session.signedIn
       nav = go(nav, "/")
     else
       let kind = at.name == "linkGroup" ? "group" : "bot"
       if at.name == "linkHome"
-        nav = go(nav, settingsLink(searchParam(at, "settings"), space))
+        nav = go(nav, settingsLink(searchParam(at, "settings"), target))
       else if target != inbox.spaceId
         nav = go(nav, "/")
         linkedKind = kind
         linkedChat = at.params.id
+        linkedSpace = target
       else
         openLinked(kind, at.params.id)
       if target != inbox.spaceId
@@ -545,9 +548,10 @@ component App
   action afterChooseSpace
     routineBot = ""
     again()
-    if linkedChat != ""
+    // A Space the account can no longer enter leaves the app where it lands, without the chat.
+    if linkedChat != "" and inbox.spaceId == linkedSpace
       openLinked(linkedKind, linkedChat)
-      linkedChat = ""
+    linkedChat = ""
 
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow interactive-widget="resizes-content"

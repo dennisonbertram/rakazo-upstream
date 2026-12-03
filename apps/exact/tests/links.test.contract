@@ -52,10 +52,23 @@ test "a link to a chat in another Space moves into that Space first" on web, mac
   type "password" "correct-password"
   tap "sign-in-submit"
   clock data
+  answer fetch "https://rakazo.test/rpc/spaces/list" with 200 {"json": {"current": {"id": "s2", "name": "Work"}, "spaces": [{"id": "s1", "name": "Personal", "groups": [{"id": "g1", "spaceId": "s1", "name": "Launch team", "pinned": false, "sectionId": null, "preview": "Ship the fix.", "unread": false, "updatedAt": "2026-01-01T07:00:00.000Z", "members": [{"botId": "b1", "name": "Research", "color": "#3EC5A8"}]}], "bots": [{"id": "b1", "name": "Research", "preview": "The report is ready.", "unread": true, "status": "idle", "color": "#3EC5A8", "pinned": false, "parentBotId": null, "runErrorId": null, "updatedAt": "2026-01-01T09:00:00.000Z"}, {"id": "b2", "name": "Standup", "preview": "", "unread": true, "status": "idle", "color": "#F5A03C", "pinned": false, "parentBotId": null, "runErrorId": null, "snoozedUntil": "2099-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T08:00:00.000Z"}]}, {"id": "s2", "name": "Work", "groups": [], "bots": [{"id": "b9", "name": "Payroll", "preview": "", "unread": true, "status": "idle", "color": "#F5A03C", "pinned": false, "parentBotId": null, "runErrorId": null, "updatedAt": "2026-01-01T08:00:00.000Z"}]}]}}
   type "home" "/app/b9?space=s2"
   clock data
   clock settle
   expect state picked == "b9"
+  expect state inbox.spaceId == "s2"
+
+test "a link to a Space the account cannot enter opens no chat" on web, macos
+  type "server" "rakazo.test"
+  type "email" "ada@rakazo.test"
+  type "password" "correct-password"
+  tap "sign-in-submit"
+  clock data
+  type "home" "/app/b9?space=s3"
+  clock data
+  clock settle
+  expect state picked == ""
 
 test "on a phone a web link to a bot pushes its chat" on ios
   type "server" "rakazo.test"
