@@ -45,10 +45,10 @@ turned into a revision the bot drafts, previewed and published. Account settings
 shared with you. Artifacts, from Account settings or a bot's settings, lists the Space's files,
 searched and filtered by bot, by who made them and by date; a file shows as a picture, a video, a
 PDF, Markdown, text or HTML in a sandboxed frame, switches between its versions, and is copied,
-saved (shared on a phone) or deleted. A run's alert shows as the system's notification unless its chat is open in front, and
-opens that chat when tapped. The app's icon counts unread chats that are not snoozed. A
-`rakazo-exact://` link in the web's shape (`/app/<bot>`, `/app/g/<group>`, `/app?settings=<section>`,
-each with an optional `space`) opens that chat or settings pane.
+saved (shared on a phone) or deleted. A run's alert shows as the system's notification unless its chat is open in front, and opens
+that chat when tapped. The app's icon counts the unread chats of every Space that are not snoozed.
+A `rakazo-exact://` link in the web's shape (`/app/<bot>`, `/app/g/<group>`,
+`/app?settings=<section>`, each with an optional `space`) opens that chat or settings pane.
 
 ## Layout
 
