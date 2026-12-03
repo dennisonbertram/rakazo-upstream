@@ -1,6 +1,6 @@
 import type { SpaceNavigation } from "@rakazo/contracts";
 import { chatUserBubbleColors, groupAvatarLayout } from "@rakazo/core/avatar-art";
-import { chatSnoozed, chatWoke } from "@rakazo/core/chat-snooze";
+import { chatSnoozed, chatWoke, nextChatWake } from "@rakazo/core/chat-snooze";
 import { isRunWorking, previewSnippet } from "@rakazo/core/thread-cards";
 import type { Result, Sources, Store } from "../../app.contract.d.ts";
 import { isUnauthorized, KEPT, reply, rpc, rpcStream } from "../api/client.ts";
@@ -11,27 +11,20 @@ import { chatGroups } from "./organize.ts";
 type Inbox = Result<"inbox">;
 type Chat = Inbox["chats"][number];
 type Space = SpaceNavigation["spaces"][number];
-type Alert = Result<"inboxSignals">["alert"];
+type Alert = Result<"inboxSignals">["recent"][number];
 
-const NO_ALERT: Alert = {
-  at: 0,
-  kind: "",
-  title: "",
-  body: "",
-  spaceId: "",
-  botId: "",
-  groupId: "",
-  threadId: "",
-};
+/** How many alerts the stream keeps for the app to show, should several arrive at once. */
+const RECENT_ALERTS = 5;
 
 const ALERT_KINDS = new Set(["completion", "failure", "help", "takeover"]);
 
 /** A stream frame's alert, or null when it carries none the app can show. */
-function alertOf(value: unknown): Alert | null {
+function alertOf(value: unknown, seq: number): Alert | null {
   if (!value || typeof value !== "object") return null;
   const alert = value as Record<string, unknown>;
   const text = (key: string) => (typeof alert[key] === "string" ? (alert[key] as string) : "");
   const read: Alert = {
+    seq,
     at: Date.now(),
     kind: text("kind"),
     title: text("title"),
@@ -52,7 +45,7 @@ function alertOf(value: unknown): Alert | null {
 const QUIET = {
   seq: 0,
   alerts: 0,
-  alert: NO_ALERT,
+  recent: [] as Alert[],
   computerUpdates: 0,
   integrations: 0,
   routines: 0,
@@ -62,7 +55,7 @@ const QUIET = {
 };
 let signals = QUIET;
 
-type SpaceChange = Exclude<keyof typeof QUIET, "seq" | "alerts" | "alert">;
+type SpaceChange = Exclude<keyof typeof QUIET, "seq" | "alerts" | "recent">;
 
 function isSpaceChange(kind: unknown): kind is SpaceChange {
   return (
@@ -126,27 +119,25 @@ function placement(
 
 /** A Space's chats in the server's order, as the other clients list them: its bots, then its groups. */
 function chats(space: Space, now: number): Chat[] {
-  const bots = space.bots
-    .filter((bot) => !bot.parentBotId)
-    .map((bot) => {
-      const status = bot.threadStatus ?? bot.status;
-      const chat: Chat = {
-        id: bot.id,
-        kind: "bot",
-        name: bot.name,
-        preview: previewSnippet(bot.preview, PREVIEW_WORDS),
-        unread: bot.unread,
-        working: isRunWorking(status) || status === "working",
-        avatar: botAvatar(bot.id, bot.color),
-        bubble: chatUserBubbleColors(bot.color, bot.id)?.background ?? "",
-        initial: initial(bot.name),
-        at: Date.parse(bot.updatedAt),
-        faces: [],
-        more: "",
-        ...placement(bot, now),
-      };
-      return chat;
-    });
+  const bots = listedBots(space).map((bot) => {
+    const status = bot.threadStatus ?? bot.status;
+    const chat: Chat = {
+      id: bot.id,
+      kind: "bot",
+      name: bot.name,
+      preview: previewSnippet(bot.preview, PREVIEW_WORDS),
+      unread: bot.unread,
+      working: isRunWorking(status) || status === "working",
+      avatar: botAvatar(bot.id, bot.color),
+      bubble: chatUserBubbleColors(bot.color, bot.id)?.background ?? "",
+      initial: initial(bot.name),
+      at: Date.parse(bot.updatedAt),
+      faces: [],
+      more: "",
+      ...placement(bot, now),
+    };
+    return chat;
+  });
   const groups = space.groups.map((group) => {
     const chat: Chat = {
       id: group.id,
@@ -169,12 +160,23 @@ function chats(space: Space, now: number): Chat[] {
   return [...bots, ...groups];
 }
 
-/** Unread chats outside the current Space that are not snoozed, for the app's badge. */
-function unreadElsewhere(navigation: SpaceNavigation, now: number): number {
-  return navigation.spaces
+/** A Space's bots the chat list shows: those no other bot made. */
+function listedBots(space: Space): Space["bots"] {
+  return space.bots.filter((bot) => !bot.parentBotId);
+}
+
+/**
+ * The account's other Spaces for the app's badge: their unread chats that are not snoozed, and
+ * when the next of their snoozed chats wakes (0 for none).
+ */
+function elsewhere(navigation: SpaceNavigation, now: number): { unread: number; wake: number } {
+  const others = navigation.spaces
     .filter((space) => space.id !== navigation.current.id)
-    .flatMap((space) => [...space.bots.filter((bot) => !bot.parentBotId), ...space.groups])
-    .filter((chat) => chat.unread && !chatSnoozed(chat, now)).length;
+    .flatMap((space) => [...listedBots(space), ...space.groups]);
+  return {
+    unread: others.filter((chat) => chat.unread && !chatSnoozed(chat, now)).length,
+    wake: nextChatWake(others, now) ?? 0,
+  };
 }
 
 /** The chat last open in each Space, kept for the next launch. */
@@ -230,6 +232,8 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
     chatNames = new Map([...bots, ...listed].map((chat) => [chat.id, chat.name]));
     const sections = (current?.botSections ?? []).map(({ id, name }) => ({ id, name }));
     const kept = keptChats(store)[navigation.current.id] ?? "";
+    const grouped = chatGroups(listed, sections);
+    const other = elsewhere(navigation, Date.now());
     return {
       spaceId: navigation.current.id,
       spaceName: navigation.current.name,
@@ -240,9 +244,13 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
       chats: listed,
       bots,
       sections,
-      ...chatGroups(listed, sections),
+      ...grouped,
+      nextWake:
+        grouped.nextWake && other.wake
+          ? Math.min(grouped.nextWake, other.wake)
+          : grouped.nextWake || other.wake,
       lastChat: listed.some((chat) => chat.id === kept) ? kept : "",
-      otherUnread: unreadElsewhere(navigation, Date.now()),
+      otherUnread: other.unread,
     };
   },
 
@@ -264,8 +272,13 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
           };
           opening = false;
         } else if (event.type === "alert") {
-          const alert = alertOf(event.alert);
-          if (alert) signals = { ...signals, alerts: signals.alerts + 1, alert };
+          const alert = alertOf(event.alert, signals.alerts + 1);
+          if (alert)
+            signals = {
+              ...signals,
+              alerts: alert.seq,
+              recent: [...signals.recent, alert].slice(-RECENT_ALERTS),
+            };
         } else if (isSpaceChange(event.type))
           signals = { ...signals, [event.type]: signals[event.type] + 1 };
       },

@@ -40,9 +40,10 @@ shape Inbox
   otherUnread: number
 
 // A run's alert from the server, already filtered by the chat's mute settings. `kind` is
-// "completion", "failure", "help" or "takeover"; `groupId` is "" for a bot's own chat. `at` is
-// when it arrived, in epoch milliseconds.
+// "completion", "failure", "help" or "takeover"; `groupId` is "" for a bot's own chat. `seq`
+// numbers it in the stream, and `at` is when it arrived, in epoch milliseconds.
 shape Alert
+  seq: number
   at: number
   kind: string
   title: string
@@ -53,12 +54,12 @@ shape Alert
   threadId: string
 
 // The app's one signal stream. `seq` moves when the chat list may have changed; each other count
-// moves when the server says that part of the Space changed. `alerts` counts alerts, the last
-// being `alert`.
+// moves when the server says that part of the Space changed. `alerts` counts alerts, and
+// `recent` holds the last few.
 shape Signals
   seq: number
   alerts: number
-  alert: Alert
+  recent: Alert[]
   ended: bool
   status: number
   computerUpdates: number

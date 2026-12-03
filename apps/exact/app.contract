@@ -175,16 +175,25 @@ component App
     change(returnedToSignIn)
   action returnedToSignIn
     picked = ""
+    shownAlert = 0
     if settingsWindow
       close()
     else if top(nav).name != "inbox"
       nav = go(nav, "/")
-  // An alert shows as the system's notification unless its chat is open in front. Only the main
-  // window shows it, and one older than a minute is a kept answer from an earlier launch.
-  task notifyAlert when page.name == "main" and session.signedIn and signals.alerts > 0 key=signals.alerts
-    change(showAlert)
-  action showAlert
-    let a = signals.alert
+  // Each alert shows as the system's notification unless its chat is open in front, one at a
+  // time when several arrive together. Only the main window shows them, and one older than a
+  // minute is a kept answer from an earlier launch.
+  state shownAlert = 0
+  task notifyAlert when page.name == "main" and session.signedIn and signals.alerts > shownAlert key=`${shownAlert}:${signals.alerts}`
+    after(1, showNextAlert)
+  action showNextAlert
+    match first(signals.recent.filter(a => a.seq > shownAlert))
+      case some(a)
+        shownAlert = a.seq
+        showAlert(a)
+      case none
+        shownAlert = signals.alerts
+  action showAlert(a: Alert)
     let chatId = a.groupId != "" ? a.groupId : a.botId
     let open = nativeBar ? top(nav).name == "chat" and top(nav).params.id == chatId : top(nav).name == "inbox" and picked == chatId
     if not (open and page.hasFocus) and time.epochAtZero + performanceNow() - a.at < 60000
