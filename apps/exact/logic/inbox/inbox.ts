@@ -276,6 +276,7 @@ export const inboxSources: Pick<Sources, "inbox" | "inboxSignals" | "chooseSpace
           if (alert)
             signals = {
               ...signals,
+              seq: signals.seq + 1,
               alerts: alert.seq,
               recent: [...signals.recent, alert].slice(-RECENT_ALERTS),
             };
